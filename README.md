@@ -12,7 +12,9 @@ Cognee 记忆服务 + token broker（OpenCode 长期记忆的后端）。
                                        → Flux OCIRepository → Kustomization(path ./deploy) → 滚动
 ```
 
-镜像构建**不在本仓**：`cognee-mcp-trial` 镜像的构建仓尚未定位（审计遗留项）；定位前本仓只维护清单。
+镜像构建**不在本仓**。定位结论：应归 `link-seek/docker-images` 的 `docker/cognee-mcp/` 线
+（与其他应用镜像同一工厂）；迁入前 `cognee-mcp-trial@sha256:5e6d33…` 作为冻结 digest 使用，
+换镜像必须先在该仓加 bake、产出新 digest，再改本仓 pin。
 
 ## 结构
 
@@ -31,3 +33,6 @@ deploy/*.yaml               # Deployment/Service/StatefulSet/IngressRoute/PVC...
 ## 历史
 
 2026-12-13 从 `k8s-platform/clusters/prod/apps-staged/cognee-trial` 迁出（逐字复制）；此前是试用实例，现转正式。
+
+同日补入 `deploy/pvc.yaml`：`cognee-data` 原先未纳入版本管理，命名空间重建即丢失；
+线上规格为 `lh-r-cog-data` / RWX / 10Gi（见 k8s-platform 审计 runbook）。
