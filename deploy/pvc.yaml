@@ -1,0 +1,17 @@
+# Cognee 数据卷（系统/数据目录）。
+# 线上规格：longhorn RWX class `lh-r-cog-data`，10Gi（2026-12-11 审计；旧清单的 nfs-omnara 已过期）。
+# 注意：该 PVC 曾被排除在版本管理之外，命名空间重建会丢失；现纳入本仓，改名/迁移前先备份。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cognee-data
+  namespace: cognee-trial
+  labels:
+    app.kubernetes.io/name: cognee
+    app.kubernetes.io/instance: cognee
+spec:
+  accessModes: ["ReadWriteMany"]
+  storageClassName: lh-r-cog-data
+  resources:
+    requests:
+      storage: 10Gi
