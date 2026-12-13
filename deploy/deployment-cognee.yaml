@@ -212,4 +212,4 @@ spec:
       volumes:
       - name: data
         persistentVolumeClaim:
-          claimName: cognee-data
+          claimName: cognee-data-v2

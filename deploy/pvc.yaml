@@ -1,10 +1,12 @@
 # Cognee 数据卷（系统/数据目录）。
-# 线上原 class `lh-r-cog-data` 已不存在（ProvisioningFailed: storageclass not found）；改用 longhorn（支持 RWX）。
+# 2026-12-13：原 `cognee-data` 以已不存在的 class `lh-r-cog-data` 创建后卡 Pending；
+# PVC 的 storageClassName 不可变，故以 v2 新建（longhorn RWX），Deployment 改指它。
+# 旧 PVC 由 Flux prune 清理；下次重建可把名字改回 cognee-data。
 # 注意：该 PVC 曾被排除在版本管理之外，命名空间重建会丢失；现纳入本仓，改名/迁移前先备份。
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: cognee-data
+  name: cognee-data-v2
   namespace: cognee-trial
   labels:
     app.kubernetes.io/name: cognee
