@@ -9,7 +9,7 @@ spec:
 apiVersion: secrets.infisical.com/v1beta1
 kind: InfisicalAuth
 metadata:
-  name: reader-cognee
+  name: reader
   namespace: cognee-trial
 spec:
   infisicalConnectionRef:
@@ -33,7 +33,7 @@ metadata:
   namespace: cognee-trial
 spec:
   infisicalAuthRef:
-    name: reader-cognee
+    name: reader
     namespace: cognee-trial
   syncOptions:
     refreshInterval: 30s
@@ -46,3 +46,25 @@ spec:
       namespace: cognee-trial
       kind: Secret
       creationPolicy: Orphan
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: cognee-broker-env
+  namespace: cognee-trial
+spec:
+  infisicalAuthRef:
+    name: reader
+    namespace: cognee-trial
+  syncOptions:
+    refreshInterval: 30s
+  sources:
+    - projectSlug: platform-cognee-broker
+      environmentSlug: prod
+      secretPath: /
+  targets:
+    - name: cognee-broker-env
+      namespace: cognee-trial
+      kind: Secret
+      creationPolicy: Orphan
+---
