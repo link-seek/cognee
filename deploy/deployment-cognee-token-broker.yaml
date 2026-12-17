@@ -1,6 +1,8 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  annotations:
+    secrets.infisical.com/auto-reload: "true"
   labels:
     app: cognee-token-broker
   name: cognee-token-broker
