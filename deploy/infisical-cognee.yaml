@@ -1,0 +1,48 @@
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalConnection
+metadata:
+  name: infisical
+  namespace: cognee-trial
+spec:
+  address: http://infisical.infisical.svc.cluster.local:8080
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalAuth
+metadata:
+  name: reader-cognee
+  namespace: cognee-trial
+spec:
+  infisicalConnectionRef:
+    name: infisical
+    namespace: cognee-trial
+  method: universal
+  universal:
+    clientIdRef:
+      name: cognee-trial-ua
+      namespace: cognee-trial
+      key: clientId
+    clientSecretRef:
+      name: cognee-trial-ua
+      namespace: cognee-trial
+      key: clientSecret
+---
+apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalStaticSecret
+metadata:
+  name: cognee-trial-env
+  namespace: cognee-trial
+spec:
+  infisicalAuthRef:
+    name: reader-cognee
+    namespace: cognee-trial
+  syncOptions:
+    refreshInterval: 30s
+  sources:
+    - projectSlug: platform-cognee
+      environmentSlug: prod
+      secretPath: /
+  targets:
+    - name: cognee-trial-env
+      namespace: cognee-trial
+      kind: Secret
+      creationPolicy: Orphan
