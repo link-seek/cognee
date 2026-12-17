@@ -8,3 +8,5 @@ resources:
 - pvc.yaml
 - service-cognee-token-broker.yaml
 - service-cognee.yaml
+- infisical-cognee.yaml
+- infisical-cognee-broker.yaml
