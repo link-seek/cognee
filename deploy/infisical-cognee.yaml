@@ -9,7 +9,7 @@ spec:
 apiVersion: secrets.infisical.com/v1beta1
 kind: InfisicalAuth
 metadata:
-  name: reader
+  name: reader-cognee
   namespace: cognee-trial
 spec:
   infisicalConnectionRef:
@@ -18,11 +18,11 @@ spec:
   method: universal
   universal:
     clientIdRef:
-      name: cognee-trial-ua
+      name: cognee-own-ua
       namespace: cognee-trial
       key: clientId
     clientSecretRef:
-      name: cognee-trial-ua
+      name: cognee-own-ua
       namespace: cognee-trial
       key: clientSecret
 ---
@@ -33,7 +33,7 @@ metadata:
   namespace: cognee-trial
 spec:
   infisicalAuthRef:
-    name: reader
+    name: reader-cognee
     namespace: cognee-trial
   syncOptions:
     refreshInterval: 30s
@@ -48,13 +48,33 @@ spec:
       creationPolicy: Orphan
 ---
 apiVersion: secrets.infisical.com/v1beta1
+kind: InfisicalAuth
+metadata:
+  name: reader-broker
+  namespace: cognee-trial
+spec:
+  infisicalConnectionRef:
+    name: infisical
+    namespace: cognee-trial
+  method: universal
+  universal:
+    clientIdRef:
+      name: cognee-broker-own-ua
+      namespace: cognee-trial
+      key: clientId
+    clientSecretRef:
+      name: cognee-broker-own-ua
+      namespace: cognee-trial
+      key: clientSecret
+---
+apiVersion: secrets.infisical.com/v1beta1
 kind: InfisicalStaticSecret
 metadata:
   name: cognee-broker-env
   namespace: cognee-trial
 spec:
   infisicalAuthRef:
-    name: reader
+    name: reader-broker
     namespace: cognee-trial
   syncOptions:
     refreshInterval: 30s
