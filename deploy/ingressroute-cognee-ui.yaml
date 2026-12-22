@@ -1,0 +1,43 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: cognee-ui-https
+  namespace: cognee-trial
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: cognee-ui
+  namespace: cognee-trial
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      match: Host(`cognee.linkseek.net.cn`)
+      services:
+        - name: cognee-ui
+          port: 3000
+  tls:
+    secretName: cognee-ui-linkseek-tls
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: cognee-ui-web
+  namespace: cognee-trial
+spec:
+  entryPoints:
+    - web
+  routes:
+    - kind: Rule
+      match: Host(`cognee.linkseek.net.cn`)
+      middlewares:
+        - name: cognee-ui-https
+      services:
+        - name: cognee-ui
+          port: 3000
