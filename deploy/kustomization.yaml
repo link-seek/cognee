@@ -4,8 +4,12 @@ resources:
 - configmap-cognee-token-broker.yaml
 - deployment-cognee-token-broker.yaml
 - deployment-cognee.yaml
+- deployment-cognee-ui.yaml
 - namespace.yaml
 - pvc.yaml
 - service-cognee-token-broker.yaml
 - service-cognee.yaml
+- service-cognee-ui.yaml
+- certificate-cognee-ui.yaml
+- ingressroute-cognee-ui.yaml
 - infisical-cognee.yaml

@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cognee-ui
+  namespace: cognee-trial
+  labels:
+    app: cognee-ui
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: cognee-ui
+  template:
+    metadata:
+      labels:
+        app: cognee-ui
+    spec:
+      containers:
+        - name: ui
+          image: swr.cn-north-9.myhuaweicloud.com/link-seek/cognee-ui@sha256:c9fdb09bf202614d1c83feda988d15badf2f9ea4a25df044707a0486f7203f74
+          imagePullPolicy: IfNotPresent
+          env:
+            # Server-side fallback. The browser uses the same-origin /api/v1 proxy
+            # baked into the image, so this address is never exposed to clients.
+            - name: COGNEE_BACKEND_URL
+              value: http://cognee.cognee-trial.svc.cluster.local:8001
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /api/runtime-config
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /api/runtime-config
+              port: 3000
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: cache
+              mountPath: /app/.next/cache
+      volumes:
+        - name: cache
+          emptyDir: {}
+      affinity:
+        podAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: cognee
+                topologyKey: kubernetes.io/hostname
+      terminationGracePeriodSeconds: 15
