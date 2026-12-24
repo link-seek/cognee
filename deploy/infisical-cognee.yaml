@@ -15,16 +15,15 @@ spec:
   infisicalConnectionRef:
     name: infisical
     namespace: cognee-trial
-  method: universal
-  universal:
-    clientIdRef:
-      name: cognee-own-ua
+  method: kubernetes
+  kubernetes:
+    identityIdRef:
+      name: infisical-identity-cognee
       namespace: cognee-trial
-      key: clientId
-    clientSecretRef:
-      name: cognee-own-ua
+      key: identityId
+    serviceAccountRef:
+      name: infisical-reader-cognee
       namespace: cognee-trial
-      key: clientSecret
 ---
 apiVersion: secrets.infisical.com/v1beta1
 kind: InfisicalStaticSecret
@@ -56,16 +55,15 @@ spec:
   infisicalConnectionRef:
     name: infisical
     namespace: cognee-trial
-  method: universal
-  universal:
-    clientIdRef:
-      name: cognee-broker-own-ua
+  method: kubernetes
+  kubernetes:
+    identityIdRef:
+      name: infisical-identity-cognee-broker
       namespace: cognee-trial
-      key: clientId
-    clientSecretRef:
-      name: cognee-broker-own-ua
+      key: identityId
+    serviceAccountRef:
+      name: infisical-reader-cognee-broker
       namespace: cognee-trial
-      key: clientSecret
 ---
 apiVersion: secrets.infisical.com/v1beta1
 kind: InfisicalStaticSecret
