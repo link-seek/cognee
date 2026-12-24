@@ -115,13 +115,13 @@ spec:
         - name: LLM_PROVIDER
           value: custom
         - name: LLM_MODEL
-          value: openai/muse-spark-1.3-contributor
+          value: openai/deepseek-v4.1-flash-eco
         - name: LLM_ENDPOINT
-          value: http://opencode-go-policy.gateway.svc.cluster.local:14002/v1
+          value: http://opendesign-go-policy.gateway.svc.cluster.local:14003/v1
         - name: LLM_API_KEY
           valueFrom:
             secretKeyRef:
-              key: LITELLM_API_KEY
+              key: COROUTER_API_KEY
               name: cognee-trial-env
               optional: true
         - name: EMBEDDING_PROVIDER
