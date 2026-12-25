@@ -9,7 +9,7 @@ metadata:
   namespace: cognee-trial
 spec:
   progressDeadlineSeconds: 600
-  replicas: 0
+  replicas: 1
   revisionHistoryLimit: 10
   selector:
     matchLabels:
@@ -112,6 +112,22 @@ spec:
           value: /cognee-storage/system
         - name: DATA_ROOT_DIRECTORY
           value: /cognee-storage/data
+        # 关系库：Postgres（2026-12-25 从 SQLite 迁移，解决并发写锁）
+        - name: DB_PROVIDER
+          value: postgres
+        - name: DB_HOST
+          value: cognee-postgres
+        - name: DB_PORT
+          value: "5432"
+        - name: DB_NAME
+          value: cognee_db
+        - name: DB_USERNAME
+          value: cognee
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: POSTGRES_PASSWORD
+              name: cognee-trial-env
         - name: LLM_PROVIDER
           value: custom
         - name: LLM_MODEL
