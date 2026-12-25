@@ -1,0 +1,79 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cognee-pg-migrate
+  namespace: cognee-trial
+  labels:
+    app.kubernetes.io/part-of: cognee
+data:
+  migrate.py: "\"\"\"SQLite -> Postgres 关系库迁移（Cognee 1.6.x）。\n\n只搬关系库行（users/datasets/data/pipeline_runs/permissions...）。\nlancedb 向量库、ladybug 图库仍是 /cognee-storage 下的嵌入式文件，dataset UUID 不变，\n因此不需要重新 embedding，也不需要重跑 cognify。\n\n幂等：行插入使用 ON CONFLICT DO NOTHING，重复执行不会产生重复行。\n\"\"\"\nimport asyncio\nimport os\nimport sys\nimport time\nfrom urllib.parse import quote_plus\n\nSRC_PATH = os.environ.get(\"SQLITE_PATH\", \"/cognee-storage/system/databases/cognee_db\")\n\n\ndef pg_url() -> str:\n    host = os.environ.get(\"DB_HOST\", \"cognee-postgres\")\n    port = os.environ.get(\"DB_PORT\", \"5432\")\n    name = os.environ.get(\"DB_NAME\", \"cognee_db\")\n    user = quote_plus(os.environ.get(\"DB_USERNAME\", \"cognee\"))\n    pwd = quote_plus(os.environ.get(\"DB_PASSWORD\", \"\"))\n    return f\"postgresql+asyncpg://{user}:{pwd}@{host}:{port}/{name}\"\n\n\ndef wait_quiet(path: str, quiet_seconds: int = 15, timeout: int = 180) -> None:\n    \"\"\"等 SQLite 文件一段时间不再变化，避免旧 API Pod 还在写时开始复制。\"\"\"\n    deadline = time.time() + timeout\n    last = None\n    stable_since = None\n    while time.time() < deadline:\n        try:\n            st = os.stat(path)\n            sig = (st.st_size, st.st_mtime_ns)\n        except FileNotFoundError:\n            print(f\"FATAL: source sqlite not found: {path}\", flush=True)\n            sys.exit(2)\n        if sig == last:\n            if stable_since is None:\n                stable_since = time.time()\n            elif time.time() - stable_since >= quiet_seconds:\n                print(f\"source is quiet for {quiet_seconds}s\", flush=True)\n                return\n        else:\n            last = sig\n            stable_since = None\n        time.sleep(2)\n    print(\"WARN: source still changing after timeout, proceeding anyway\", flush=True)\n\n\nasync def main() -> None:\n    if not os.path.exists(SRC_PATH):\n        print(f\"FATAL: source sqlite not found: {SRC_PATH}\", flush=True)\n        sys.exit(2)\n    print(f\"source: {SRC_PATH} ({os.path.getsize(SRC_PATH)} bytes)\", flush=True)\n    wait_quiet(SRC_PATH)\n\n    # 1) 在空 Postgres 上跑 Cognee 自带 alembic 链，建出与模型一致的 schema\n    print(\"step 1/3: create schema on postgres (alembic)\", flush=True)\n    from cognee.infrastructure.databases.relational.create_db_and_tables import (\n        create_db_and_tables,\n    )\n\n    await create_db_and_tables()\n\n    # 2) 载入全部模型，拿到权威表定义\n    import cognee.api.client  # noqa: F401  触发全部 model import，填充 Base.metadata\n    for _mod in (\n        \"cognee.modules.users.models\",\n        \"cognee.modules.data.models\",\n        \"cognee.modules.pipelines.models\",\n        \"cognee.modules.permissions.models\",\n        \"cognee.modules.datasets.models\",\n        \"cognee.modules.migrations.models\",\n        \"cognee.modules.provenance.models\",\n        \"cognee.modules.provenance.edge_evidence.models\",\n        \"cognee.modules.session_lifecycle.models\",\n    ):\n        try:\n            __import__(_mod)\n        except Exception as exc:  # 表已由上面的 import 覆盖时，缺失模块不影响复制\n            print(f\"warn: import {_mod} failed: {exc}\", flush=True)\n    from sqlalchemy import create_engine, func, select, text\n    from sqlalchemy.dialects.postgresql import insert as pg_insert\n    from sqlalchemy.ext.asyncio import create_async_engine\n\n    from cognee.infrastructure.databases.relational import Base\n\n    tables = list(Base.metadata.sorted_tables)\n    src = create_engine(f\"sqlite:///{SRC_PATH}\", future=True)\n\n    # 只复制源库实际存在的表\n    with src.connect() as c:\n        existing = {\n            r[0]\n            for r in c.execute(\n                text(\"select name from sqlite_master where type='table'\")\n            ).all()\n        }\n    present = [t for t in tables if t.name in existing]\n    skipped = [t.name for t in tables if t.name not in existing]\n\n    print(f\"step 2/3: copy {len(present)} tables\" + (f\", skip {skipped}\" if skipped else \"\"), flush=True)\n    pg = create_async_engine(pg_url(), future=True)\n    copied = {}\n    async with pg.begin() as conn:\n        for t in present:\n            with src.connect() as c:\n                rows = [dict(m) for m in c.execute(t.select()).mappings().all()]\n            if rows:\n                await conn.execute(pg_insert(t).on_conflict_do_nothing(), rows)\n            copied[t.name] = len(rows)\n            print(f\"  {t.name}: {len(rows)} rows\", flush=True)\n\n    # 3) 校验行数，并把自增序列推到 max(id)\n    print(\"step 3/3: verify counts + sequences\", flush=True)\n    bad = []\n    async with pg.begin() as conn:\n        for t in present:\n            with src.connect() as c:\n                want = c.execute(select(func.count()).select_from(t)).scalar() or 0\n            got = await conn.scalar(text(f'select count(*) from \"{t.name}\"'))\n            if int(want) != int(got):\n                bad.append((t.name, want, got))\n                print(f\"  MISMATCH {t.name}: sqlite={want} pg={got}\", flush=True)\n            for col in t.columns:\n                if col.autoincrement is True and col.type.__class__.__name__ in (\n                    \"Integer\",\n                    \"BigInteger\",\n                    \"SmallInteger\",\n                ):\n                    seq = await conn.scalar(\n                        text(\"select pg_get_serial_sequence(:t, :c)\"),\n                        {\"t\": t.name, \"c\": col.name},\n                    )\n                    if seq:\n                        await conn.execute(\n                            text(\n                                f'select setval(:s::regclass, '\n                                f'coalesce((select max(\"{col.name}\") from \"{t.name}\"), 0) + 1, false)'\n                            ),\n                            {\"s\": seq},\n                        )\n    src.dispose()\n    await pg.dispose()\n\n    if bad:\n        print(f\"FAILED: {len(bad)} table(s) count mismatch\", flush=True)\n        sys.exit(1)\n    print(\n        \"OK: migrated %d tables, %d rows\" % (len(present), sum(copied.values())),\n        flush=True,\n    )\n\n\nif __name__ == \"__main__\":\n    asyncio.run(main())\n"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cognee-pg-migrate
+  namespace: cognee-trial
+  labels:
+    app.kubernetes.io/part-of: cognee
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        job: cognee-pg-migrate
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: migrate
+        image: swr.cn-north-9.myhuaweicloud.com/link-seek/cognee-mcp-trial@sha256:5e6d33f5159b3fa4dd81aca21882d30bb1d0a684331578a9ae58a3bc76ff50ae
+        command:
+        - /app/.venv/bin/python
+        - /migrate/migrate.py
+        env:
+        - name: DB_PROVIDER
+          value: postgres
+        - name: DB_HOST
+          value: cognee-postgres
+        - name: DB_PORT
+          value: '5432'
+        - name: DB_NAME
+          value: cognee_db
+        - name: DB_USERNAME
+          value: cognee
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: cognee-trial-env
+              key: POSTGRES_PASSWORD
+        - name: SYSTEM_ROOT_DIRECTORY
+          value: /cognee-storage/system
+        - name: DATA_ROOT_DIRECTORY
+          value: /cognee-storage/data
+        - name: TELEMETRY_DISABLED
+          value: 'true'
+        - name: COGNEE_SKIP_CONNECTION_TEST
+          value: 'true'
+        - name: ENABLE_BACKEND_ACCESS_CONTROL
+          value: 'true'
+        volumeMounts:
+        - name: data
+          mountPath: /cognee-storage
+          readOnly: true
+        - name: script
+          mountPath: /migrate
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: '1'
+            memory: 2Gi
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: cognee-data-v2
+          readOnly: true
+      - name: script
+        configMap:
+          name: cognee-pg-migrate
