@@ -8,6 +8,39 @@ spec:
     scheme: https
     permanent: true
 ---
+# 公网注册入口封堵：浏览器侧 /api/v1/auth/register 直接改写到不存在路径，
+# 由 UI/后端的 catch-all 返回 404，避免陌生人自助注册后看到公共数据集。
+# 集群内部直接调用 Cognee API 不受影响（本路由只匹配 UI 入口域名）。
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: cognee-ui-block-register
+  namespace: cognee-trial
+spec:
+  replacePathRegex:
+    regex: ^/api/v1/auth/register$
+    replacement: /api/registration-disabled
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: cognee-ui-block-register
+  namespace: cognee-trial
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      match: Host(`cognee.linkseek.net.cn`) && Path(`/api/v1/auth/register`)
+      priority: 1000
+      middlewares:
+        - name: cognee-ui-block-register
+      services:
+        - name: cognee-ui
+          port: 3000
+  tls:
+    secretName: cognee-ui-linkseek-tls
+---
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
