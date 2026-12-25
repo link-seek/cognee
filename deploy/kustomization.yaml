@@ -14,3 +14,4 @@ resources:
 - certificate-cognee-ui.yaml
 - ingressroute-cognee-ui.yaml
 - infisical-cognee.yaml
+- cronjob-cognify-retry.yaml
