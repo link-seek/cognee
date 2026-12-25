@@ -7,7 +7,6 @@ resources:
 - deployment-cognee-ui.yaml
 - namespace.yaml
 - pvc.yaml
-- pg-migrate.yaml
 - postgres-cognee.yaml
 - service-cognee-token-broker.yaml
 - service-cognee.yaml
