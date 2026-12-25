@@ -1,0 +1,69 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cognee-cognify-retry
+  namespace: cognee-trial
+  labels:
+    app.kubernetes.io/part-of: cognee
+data:
+  cognify-retry.py: "\"\"\"Cognee cognify 失败自动重试（CronJob 入口）。\n\n背景：Cognee 的 cognify 失败（OpenDesign 524 / tier_limit_exceeded）后\npipeline run 停在 DATASET_PROCESSING_ERRORED，不会自动回到队列；\n需要外部显式再调 /api/v1/cognify。本脚本周期性：\n  1. 用 COGNEE_USERS（token-broker 同一份 secret）逐用户登录；\n  2. 读 /api/v1/datasets 与 /api/v1/datasets/status；\n  3. 对状态为 ERRORED（或未 ready 且不在处理中）的 dataset 发起一次\n     限流的新 cognify（dataPerBatch=1, chunksPerBatch=5）；\n  4. 已在处理中（STARTED）的跳过，不叠加并发。\n\n只读状态 + 最多触发一次后台 cognify；不做删除，不改配置。\n\"\"\"\nimport json\nimport os\nimport sys\nimport time\nimport urllib.error\nimport urllib.parse\nimport urllib.request\n\nBASE = os.environ.get(\"COGNEE_API_URL\", \"http://cognee.cognee-trial.svc.cluster.local:8001\").rstrip(\"/\")\nUSERS_RAW = os.environ.get(\"COGNEE_USERS\", \"{}\")\nONLY_USERS = [x.strip() for x in os.environ.get(\"RETRY_USERS\", \"xieyucheng\").split(\",\") if x.strip()]\nMAX_RETRIES_PER_TICK = int(os.environ.get(\"MAX_RETRIES_PER_TICK\", \"1\"))\nDATA_PER_BATCH = int(os.environ.get(\"COGNEE_DATA_PER_BATCH\", \"1\"))\nCHUNKS_PER_BATCH = int(os.environ.get(\"COGNEE_CHUNKS_PER_BATCH\", \"5\"))\nACTIVE_STATES = {\"DATASET_PROCESSING_STARTED\"}\n\n\ndef req(path, token=None, method=\"GET\", body=None, timeout=45):\n    headers = {}\n    data = None\n    if token:\n        headers[\"Authorization\"] = \"Bearer \" + token\n    if body is not None:\n        data = json.dumps(body).encode()\n        headers[\"Content-Type\"] = \"application/json\"\n    r = urllib.request.Request(BASE + path, data=data, headers=headers, method=method)\n    with urllib.request.urlopen(r, timeout=timeout) as resp:\n        raw = resp.read()\n        if not raw:\n            return resp.status, None\n        try:\n            return resp.status, json.loads(raw)\n        except Exception:\n            return resp.status, raw[:200]\n\n\ndef login(user):\n    form = urllib.parse.urlencode({\"username\": user[\"email\"], \"password\": user[\"password\"]}).encode()\n    r = urllib.request.Request(\n        BASE + \"/api/v1/auth/login\",\n        data=form,\n        headers={\"Content-Type\": \"application/x-www-form-urlencoded\"},\n        method=\"POST\",\n    )\n    with urllib.request.urlopen(r, timeout=45) as resp:\n        return json.loads(resp.read())[\"access_token\"]\n\n\ndef main():\n    users = json.loads(USERS_RAW)\n    names = ONLY_USERS or list(users.keys())\n    started = 0\n    for name in names:\n        user = users.get(name)\n        if not user or not user.get(\"email\") or not user.get(\"password\"):\n            print(f\"[skip] user {name}: missing email/password\", flush=True)\n            continue\n        try:\n            tok = login(user)\n        except Exception as exc:\n            print(f\"[warn] {name}: login failed: {type(exc).__name__}: {str(exc)[:120]}\", flush=True)\n            continue\n        try:\n            _, datasets = req(\"/api/v1/datasets\", tok)\n            _, status = req(\"/api/v1/datasets/status\", tok)\n        except Exception as exc:\n            print(f\"[warn] {name}: list failed: {type(exc).__name__}: {str(exc)[:120]}\", flush=True)\n            continue\n        status = status or {}\n        for ds in datasets or []:\n            ds_id = ds.get(\"id\")\n            ds_name = ds.get(\"name\")\n            st = status.get(ds_id)\n            if st in ACTIVE_STATES:\n                print(f\"[skip] {name}/{ds_name}: {st} (in progress)\", flush=True)\n                continue\n            if st != \"DATASET_PROCESSING_ERRORED\":\n                print(f\"[ok]   {name}/{ds_name}: {st}\", flush=True)\n                continue\n            if started >= MAX_RETRIES_PER_TICK:\n                print(f\"[wait] {name}/{ds_name}: ERRORED, deferred to next tick\", flush=True)\n                continue\n            body = {\n                \"dataset_ids\": [ds_id],\n                \"run_in_background\": True,\n                \"dataPerBatch\": DATA_PER_BATCH,\n                \"chunksPerBatch\": CHUNKS_PER_BATCH,\n            }\n            try:\n                code, resp = req(\"/api/v1/cognify\", tok, method=\"POST\", body=body)\n                started += 1\n                print(\n                    f\"[retry] {name}/{ds_name}: HTTP {code} dataPerBatch={DATA_PER_BATCH} chunksPerBatch={CHUNKS_PER_BATCH} resp={str(resp)[:160]}\",\n                    flush=True,\n                )\n            except Exception as exc:\n                print(f\"[warn] {name}/{ds_name}: retry failed: {type(exc).__name__}: {str(exc)[:160]}\", flush=True)\n    print(f\"done: started={started}\", flush=True)\n\n\nif __name__ == \"__main__\":\n    try:\n        main()\n    except Exception as exc:\n        print(f\"FATAL: {type(exc).__name__}: {exc}\", file=sys.stderr, flush=True)\n        sys.exit(1)\n"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cognee-cognify-retry
+  namespace: cognee-trial
+  labels:
+    app.kubernetes.io/part-of: cognee
+spec:
+  schedule: '*/15 * * * *'
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app: cognee-cognify-retry
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: retry
+            image: swr.cn-north-9.myhuaweicloud.com/link-seek/cognee-mcp-trial@sha256:5e6d33f5159b3fa4dd81aca21882d30bb1d0a684331578a9ae58a3bc76ff50ae
+            command:
+            - /app/.venv/bin/python
+            - /scripts/cognify-retry.py
+            env:
+            - name: COGNEE_API_URL
+              value: http://cognee.cognee-trial.svc.cluster.local:8001
+            - name: COGNEE_USERS
+              valueFrom:
+                secretKeyRef:
+                  name: cognee-broker-env
+                  key: COGNEE_USERS
+            - name: RETRY_USERS
+              value: xieyucheng
+            - name: MAX_RETRIES_PER_TICK
+              value: '1'
+            - name: COGNEE_DATA_PER_BATCH
+              value: '1'
+            - name: COGNEE_CHUNKS_PER_BATCH
+              value: '5'
+            volumeMounts:
+            - name: script
+              mountPath: /scripts
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                cpu: 500m
+                memory: 512Mi
+          volumes:
+          - name: script
+            configMap:
+              name: cognee-cognify-retry
