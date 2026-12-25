@@ -46,7 +46,7 @@ spec:
                   name: cognee-broker-env
                   key: COGNEE_USERS
             - name: RETRY_USERS
-              value: xieyucheng
+              value: xieyucheng,yingxin,team
             - name: MAX_RETRIES_PER_TICK
               value: '1'
             - name: COGNEE_DATA_PER_BATCH
