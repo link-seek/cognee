@@ -15,4 +15,3 @@ resources:
 - ingressroute-cognee-ui.yaml
 - infisical-cognee.yaml
 - cronjob-cognify-retry.yaml
-- sqlite-cleanup-job.yaml
