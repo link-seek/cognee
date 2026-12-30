@@ -1,0 +1,44 @@
+# 一次性清理：删除 2026-12-25 迁移到 Postgres 后遗留的 SQLite 文件。
+# 只删 /cognee-storage/system/databases/cognee_db*（cognee_db / -wal / -shm / -journal），
+# 不触碰同目录下的 lancedb / ladybug 文件。执行完成后本文件由后续 PR 从 kustomization 移除。
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cognee-sqlite-cleanup
+  namespace: cognee-trial
+  labels:
+    app.kubernetes.io/part-of: cognee
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        job: cognee-sqlite-cleanup
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: cleanup
+          image: swr.cn-north-9.myhuaweicloud.com/link-seek/cognee-mcp-trial@sha256:5e6d33f5159b3fa4dd81aca21882d30bb1d0a684331578a9ae58a3bc76ff50ae
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              D=/cognee-storage/system/databases
+              echo "== before"; ls -la "$D"
+              rm -f "$D/cognee_db" "$D/cognee_db-wal" "$D/cognee_db-shm" "$D/cognee_db-journal"
+              echo "== after"; ls -la "$D"
+          volumeMounts:
+            - name: data
+              mountPath: /cognee-storage
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: cognee-data-v2
