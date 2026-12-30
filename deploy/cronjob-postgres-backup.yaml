@@ -1,0 +1,71 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cognee-postgres-backup
+  namespace: cognee-trial
+  labels:
+    app.kubernetes.io/part-of: cognee
+spec:
+  schedule: 30 18 * * *
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app: cognee-postgres-backup
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: backup
+            image: swr.cn-north-9.myhuaweicloud.com/link-seek/postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+            command:
+            - /bin/sh
+            - -c
+            args:
+            - 'set -eu
+
+              mkdir -p /cognee-storage/backups
+
+              TS=$(date -u +%Y%m%d-%H%M%S)
+
+              pg_dump -h cognee-postgres -U cognee -d cognee_db | gzip > /cognee-storage/backups/cognee_db-$TS.sql.gz
+
+              ls -lh /cognee-storage/backups | tail -5
+
+              find /cognee-storage/backups -name ''cognee_db-*.sql.gz'' -mtime +7 -delete
+
+              echo backup_ok'
+            env:
+            - name: PGHOST
+              value: cognee-postgres
+            - name: PGPORT
+              value: '5432'
+            - name: PGUSER
+              value: cognee
+            - name: PGDATABASE
+              value: cognee_db
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cognee-trial-env
+                  key: POSTGRES_PASSWORD
+            volumeMounts:
+            - name: data
+              mountPath: /cognee-storage
+            resources:
+              requests:
+                cpu: 100m
+                memory: 128Mi
+              limits:
+                cpu: 500m
+                memory: 512Mi
+          volumes:
+          - name: data
+            persistentVolumeClaim:
+              claimName: cognee-data-v2

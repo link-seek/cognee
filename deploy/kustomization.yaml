@@ -15,3 +15,5 @@ resources:
 - ingressroute-cognee-ui.yaml
 - infisical-cognee.yaml
 - cronjob-cognify-retry.yaml
+- cronjob-error-watch.yaml
+- cronjob-postgres-backup.yaml
