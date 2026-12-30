@@ -130,6 +130,8 @@ spec:
               name: cognee-trial-env
         - name: LLM_PROVIDER
           value: custom
+        # muse-spark-1.3 已被上游下架（410 ModelDeprecated），改用 OpenDesign(amr-link)
+        # 的 deepseek-v4.1-flash-eco；走内网 opendesign-go-policy 保留脱敏链路。
         - name: LLM_MODEL
           value: openai/deepseek-v4.1-flash-eco
         - name: LLM_ENDPOINT
