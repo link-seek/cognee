@@ -94,7 +94,18 @@ cognee-token-broker (Deployment) ── 用 COGNEE_USERS 换短期 JWT 给 OpenC
   huggingface.co 不通），不影响功能。
 - `opencode-cognee` 的 npm publish 通道因 `NPM_TOKEN` 失效（历史已知问题），插件通过 GitHub tag
   tarball 打进镜像，不影响使用。
-- 未做（已知取舍）：业务监控/告警、Postgres 定期备份、Cognee 镜像迁入 `docker-images/docker/cognee-mcp`。
+- 未做：Cognee 镜像迁入 `docker-images/docker/cognee-mcp`（当前冻结 digest `5e6d33…`）。
+
+## 监控与备份
+
+- **错误告警**：CronJob `cognee-error-watch`（本仓 `deploy/cronjob-error-watch.yaml`）每 30 分钟检查
+  `xieyucheng/yingxin/team` 的 dataset 状态，发现 `DATASET_PROCESSING_ERRORED` 发邮件到
+  `MAIL_DEFAULT_TO`（内容含失败 run id / error_class / started_at；同一失败 24h 内不重复提醒，状态文件
+  在 PVC 上 `/cognee-storage/.cognee-error-watch-state.json`）。
+- **备份**：CronJob `cognee-postgres-backup`（`deploy/cronjob-postgres-backup.yaml`）每天 18:30 UTC
+  （北京 02:30）`pg_dump | gzip` 到 PVC `cognee-data-v2` 的 `/cognee-storage/backups/`，保留 7 天。
+  注意：备份与数据同在 `cognee-data-v2` 卷上，只防误删/逻辑损坏，不防卷或节点级丢失；要异地备份需另接 OBS/S3。
+- SMTP 配置来自 Infisical `platform-cognee`（`SMTP_HOST/PORT/USER/PASS/FROM`、`MAIL_DEFAULT_TO`）。
 - 命名仍沿用 `cognee-trial` 命名空间 / `cognee-mcp-trial` 镜像 / `cognee-data-v2` PVC（实际已转生产）。
 
 ## 历史
