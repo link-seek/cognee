@@ -171,11 +171,6 @@ spec:
             secretKeyRef:
               key: FASTAPI_USERS_VERIFICATION_TOKEN_SECRET
               name: cognee-trial-env
-        - name: DEFAULT_USER_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              key: DEFAULT_USER_PASSWORD
-              name: cognee-trial-env
         image: swr.cn-north-9.myhuaweicloud.com/link-seek/cognee-mcp-trial@sha256:5e6d33f5159b3fa4dd81aca21882d30bb1d0a684331578a9ae58a3bc76ff50ae
         imagePullPolicy: IfNotPresent
         livenessProbe:
