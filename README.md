@@ -82,7 +82,7 @@ cognee-token-broker (Deployment) ── 用 COGNEE_USERS 换短期 JWT 给 OpenC
 - 公网注册入口已在 Traefik 层封堵：`POST /api/v1/auth/register` 被重写到不存在路径返回 404
   （`deploy/ingressroute-cognee-ui.yaml`）；集群内部直连 API 仍可注册，属可信域。
 - 账号：`xieyucheng` / `yingxin` / `team`（凭据在 `platform-cognee-broker` 的 `COGNEE_USERS`）、
-  `le`（独立 secret）；`default_user@example.com` 超级账号已于 2026-12-30 停用（`is_active=false`）。
+  `le`（独立 secret）；`default_user@example.com` 超级账号已于 2026-12-30 停用（`is_active=false`），`DEFAULT_USER_PASSWORD` 已从 Infisical 移除。
 - 数据集按用户隔离：每人只能列出自己的 `u_<id>`；跨用户直接访问 dataset 返回 403（已实测）。
 
 ## 运维注意
