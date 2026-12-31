@@ -12,9 +12,9 @@ Cognee 记忆服务 + token broker（OpenCode 长期记忆的后端）。
                                        → Flux OCIRepository → Kustomization(path ./deploy) → 滚动
 ```
 
-镜像构建**不在本仓**。定位结论：应归 `link-seek/docker-images` 的 `docker/cognee-mcp/` 线
-（与其他应用镜像同一工厂）；迁入前 `cognee-mcp-trial@sha256:5e6d33…` 作为冻结 digest 使用，
-换镜像必须先在该仓加 bake、产出新 digest，再改本仓 pin。
+镜像构建**不在本仓**，当前以冻结 digest `cognee-mcp-trial@sha256:5e6d33…` pin 在生产清单里。
+构建归属：不做"所有镜像集中到 `docker-images`"的统一纳管——镜像由各应用自己的代码仓构建/发版，
+本仓只负责 pin digest；Cognee 镜像后续在其自身代码仓（或上游官方镜像）构建新版本后，改本仓 digest 即可。
 
 ## 结构
 
@@ -94,7 +94,7 @@ cognee-token-broker (Deployment) ── 用 COGNEE_USERS 换短期 JWT 给 OpenC
   huggingface.co 不通），不影响功能。
 - `opencode-cognee` 的 npm publish 通道因 `NPM_TOKEN` 失效（历史已知问题），插件通过 GitHub tag
   tarball 打进镜像，不影响使用。
-- 未做：Cognee 镜像迁入 `docker-images/docker/cognee-mcp`（当前冻结 digest `5e6d33…`）；记忆备份（已明确不做）。
+- 不做：记忆备份（owner 明确不做）；镜像集中纳管到 `docker-images`（改为各应用仓自行构建）。
 
 ## 监控
 
