@@ -16,4 +16,3 @@ resources:
 - infisical-cognee.yaml
 - cronjob-cognify-retry.yaml
 - cronjob-error-watch.yaml
-- cronjob-postgres-backup.yaml
