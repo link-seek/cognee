@@ -142,6 +142,21 @@ spec:
               key: COROUTER_API_KEY
               name: cognee-trial-env
               optional: true
+
+        # LLM 限速（2027-01-01）：OpenDesign membership 并发上限只有 10，且被
+        # DSH / opencode×3 / cognee 共用。cognee 的 cognify/memify/improve 是
+        # unbounded fanout，会把共享池瞬时打满，触发上游 429
+        # (membership concurrency limit exceeded, 11/10)，并把同 key 的交互会话挤掉。
+        # 默认档 60 req/60 s ≈ 1 rps，在 5-10 s 单请求延迟下仍可推高到 5-10 并发，
+        # 实测无效（22:05 起开限流后 429 持续 11 分钟）。这里压到 0.2 rps，
+        # 使 cognee 任意时刻只占 ~2 个槽，给交互会话留出余量。
+        # 注意：限的是速率不是 in-flight 并发；极端长输出时仍会放宽，后续如需硬上限再加排队型代理。
+        - name: LLM_RATE_LIMIT_ENABLED
+          value: 'true'
+        - name: LLM_RATE_LIMIT_REQUESTS
+          value: '2'
+        - name: LLM_RATE_LIMIT_INTERVAL
+          value: '10'
         - name: EMBEDDING_PROVIDER
           value: openai_compatible
         - name: EMBEDDING_MODEL
