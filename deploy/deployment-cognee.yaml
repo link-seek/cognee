@@ -143,6 +143,16 @@ spec:
               name: cognee-trial-env
               optional: true
 
+        # 压测（200 段文本的真实 cognify）出现 13 次上游 524（Cloudflare origin 超时）：
+        # 单次抽取调用太长/输出太大。chunk 1500->800 让每次抽取的输入输出同比缩小，
+        # 并把单次输出上限从默认 16384 收到 8192，避免病态长调用。
+        # 两者都是 cognee 官方 env：ChunkConfig / LLMConfig(BaseSettings) 直接读 CHUNK_SIZE、
+        # LLM_MAX_COMPLETION_TOKENS（已在容器内实测生效）。
+        - name: CHUNK_SIZE
+          value: '800'
+        - name: LLM_MAX_COMPLETION_TOKENS
+          value: '8192'
+
         # LLM 限速（2027-01-01）：OpenDesign membership 并发上限只有 10，且被
         # DSH / opencode×3 / cognee 共用。cognee 的 cognify/memify/improve 是
         # unbounded fanout，会把共享池瞬时打满，触发上游 429
@@ -153,10 +163,12 @@ spec:
         # 注意：限的是速率不是 in-flight 并发；极端长输出时仍会放宽，后续如需硬上限再加排队型代理。
         - name: LLM_RATE_LIMIT_ENABLED
           value: 'true'
+        # 实测（2027-01-02 压测）：单次抽取延迟 20-45s，并发 = 速率 × 延迟。
+        # 0.2 rps 时峰值 9-10，仍吃掉 10 槽的 90%；压到 1 请求/15s ≈ 0.067 rps。
         - name: LLM_RATE_LIMIT_REQUESTS
-          value: '2'
+          value: '1'
         - name: LLM_RATE_LIMIT_INTERVAL
-          value: '10'
+          value: '15'
         - name: EMBEDDING_PROVIDER
           value: openai_compatible
         - name: EMBEDDING_MODEL
