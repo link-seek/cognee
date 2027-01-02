@@ -153,18 +153,16 @@ spec:
         - name: LLM_MAX_COMPLETION_TOKENS
           value: '8192'
 
-        # LLM 限速（2027-01-01）：OpenDesign membership 并发上限只有 10，且被
-        # DSH / opencode×3 / cognee 共用。cognee 的 cognify/memify/improve 是
-        # unbounded fanout，会把共享池瞬时打满，触发上游 429
-        # (membership concurrency limit exceeded, 11/10)，并把同 key 的交互会话挤掉。
-        # 默认档 60 req/60 s ≈ 1 rps，在 5-10 s 单请求延迟下仍可推高到 5-10 并发，
-        # 实测无效（22:05 起开限流后 429 持续 11 分钟）。这里压到 0.2 rps，
-        # 使 cognee 任意时刻只占 ~2 个槽，给交互会话留出余量。
-        # 注意：限的是速率不是 in-flight 并发；极端长输出时仍会放宽，后续如需硬上限再加排队型代理。
+        # LLM 限速（2027-01-02 起关闭应用内限速）：
+        # OpenDesign membership 并发上限只有 10，且被 DSH / opencode×3 / cognee 共用。
+        # 并发配额现在由**网关唯一出口**统一做准入控制（go-proxy GATE_*：按 client 在飞
+        # 并发限额 + 有界排队 + 全局帽），不再在应用内用速率限流去猜：
+        #  - 应用内限流是 per-process 的，会被进程/实例数放大（实测名义 4/min、实际 5-9/min）；
+        #  - 限的是速率不是并发，单次延迟波动时压不住峰值。
+        # 这里关闭 LLM_RATE_LIMIT_ENABLED，只保留下面两个值作为 AUTO_RATE_LIMIT
+        # （默认 true：万一上游/网关回报 429，进程内临时启用 1 请求/15s 降速）的预算。
         - name: LLM_RATE_LIMIT_ENABLED
-          value: 'true'
-        # 实测（2027-01-02 压测）：单次抽取延迟 20-45s，并发 = 速率 × 延迟。
-        # 0.2 rps 时峰值 9-10，仍吃掉 10 槽的 90%；压到 1 请求/15s ≈ 0.067 rps。
+          value: 'false'
         - name: LLM_RATE_LIMIT_REQUESTS
           value: '1'
         - name: LLM_RATE_LIMIT_INTERVAL
