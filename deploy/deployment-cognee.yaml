@@ -167,6 +167,15 @@ spec:
           value: '1'
         - name: LLM_RATE_LIMIT_INTERVAL
           value: '15'
+
+        # 后台 improve 去抖（2027-01-02）：DSH/OpenCode 插件每次 remember/entry 都会触发
+        # 一次 auto-improve（默认 IMPROVE_DEBOUNCE_ENTRIES=1 / SECONDS=0 等于不去抖）。
+        # 记忆入库不着急：10 条新 entry 或 300 秒才合并跑一次 improve，避免每个 tool call /
+        # 每轮对话都打一轮 LLM 抽取。
+        - name: IMPROVE_DEBOUNCE_ENTRIES
+          value: '10'
+        - name: IMPROVE_DEBOUNCE_SECONDS
+          value: '300'
         - name: EMBEDDING_PROVIDER
           value: openai_compatible
         - name: EMBEDDING_MODEL
